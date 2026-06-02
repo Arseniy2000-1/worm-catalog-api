@@ -1,228 +1,178 @@
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, filters
 from rest_framework.response import Response
+from django_filters.rest_framework import DjangoFilterBackend
+from .models import Habitat, WormSpecies, WormInstance, FeedingRecord
+from .serializers import (
+    HabitatSerializer, WormSpeciesSerializer, 
+    WormInstanceSerializer, FeedingRecordSerializer
+)
 
-from .models import Tag, Project, Task
-from .serializers import TagSerializer, ProjectSerializer, TaskSerializer
 
-
-class TagViewSet(viewsets.ModelViewSet):
+class HabitatViewSet(viewsets.ModelViewSet):
     """
-    Представление для работы с тегами.
+    ViewSet для работы со средами обитания.
     
     Поддерживает все CRUD-операции, включая массовое создание,
-    обновление и удаление. Фильтрация списка возможна по GET-параметру `name`.
+    обновление и удаление. Фильтрация по name и moisture_level.
     """
-    serializer_class = TagSerializer
-    queryset = Tag.objects.all()
-
-    def get_queryset(self):
-        """Фильтрация тегов по имени."""
-        qs = super().get_queryset()
-        name = self.request.query_params.get('name')
-        if name:
-            qs = qs.filter(name__icontains=name)
-        return qs
-
-    def list(self, request, *args, **kwargs):
-        """GET-список всех тегов."""
-        return super().list(request, *args, **kwargs)
-
-    def retrieve(self, request, *args, **kwargs):
-        """GET-детальный просмотр одного тега."""
-        return super().retrieve(request, *args, **kwargs)
+    queryset = Habitat.objects.all()
+    serializer_class = HabitatSerializer
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields = ['name', 'description']
+    ordering_fields = ['name', 'moisture_level']
 
     def create(self, request, *args, **kwargs):
-        """POST-создание одного или нескольких тегов."""
+        """POST - создание одной или нескольких сред обитания"""
         many = isinstance(request.data, list)
         serializer = self.get_serializer(data=request.data, many=many)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
-        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+        return Response(
+            serializer.data, 
+            status=status.HTTP_201_CREATED, 
+            headers=headers
+        )
 
     def update(self, request, *args, **kwargs):
-        """PUT-полное обновление одного тега или списка тегов."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Tag.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
-        return Response(serializer.data)
-
-    def partial_update(self, request, *args, **kwargs):
-        """PATCH-частичное обновление одного тега или списка тегов."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Tag.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, partial=True, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data, partial=True)
+        """PATCH/PUT - обновление среды обитания"""
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
-        """DELETE-удаление одного тега или списка через параметр `ids`."""
-        ids = request.query_params.get('ids')
-        if ids:
-            ids_list = [int(pk) for pk in ids.split(',')]
-            Tag.objects.filter(id__in=ids_list).delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return super().destroy(request, *args, **kwargs)
+        """DELETE - удаление среды обитания"""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ProjectViewSet(viewsets.ModelViewSet):
+class WormSpeciesViewSet(viewsets.ModelViewSet):
     """
-    Представление для работы с проектами.
+    ViewSet для работы с видами червей.
     
-    Поддерживает все CRUD-операции, включая массовые создание,
-    обновление и удаление. Фильтрация списка возможна по GET-параметру `name`.
+    Поддерживает все CRUD-операции. 
+    Фильтрация по class_type, habitat, is_endangered.
     """
-    serializer_class = ProjectSerializer
-    queryset = Project.objects.all()
-
-    def get_queryset(self):
-        """Фильтрация проектов по названию."""
-        qs = super().get_queryset()
-        name = self.request.query_params.get('name')
-        if name:
-            qs = qs.filter(name__icontains=name)
-        return qs
-
-    def list(self, request, *args, **kwargs):
-        """GET-список всех проектов."""
-        return super().list(request, *args, **kwargs)
-
-    def retrieve(self, request, *args, **kwargs):
-        """GET-детальный просмотр одного проекта."""
-        return super().retrieve(request, *args, **kwargs)
+    queryset = WormSpecies.objects.select_related('habitat').all()
+    serializer_class = WormSpeciesSerializer
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['class_type', 'habitat', 'is_endangered']
+    search_fields = ['name', 'scientific_name', 'description']
+    ordering_fields = ['name', 'scientific_name', 'average_length', 'created_at']
 
     def create(self, request, *args, **kwargs):
-        """POST-создание одного или нескольких проектов."""
+        """POST - создание одного или нескольких видов"""
         many = isinstance(request.data, list)
         serializer = self.get_serializer(data=request.data, many=many)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
-        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+        return Response(
+            serializer.data, 
+            status=status.HTTP_201_CREATED, 
+            headers=headers
+        )
 
     def update(self, request, *args, **kwargs):
-        """PUT-полное обновление одного проекта или списка проектов."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Project.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
-        return Response(serializer.data)
-
-    def partial_update(self, request, *args, **kwargs):
-        """PATCH-частичное обновление одного проекта или списка проектов."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Project.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, partial=True, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data, partial=True)
+        """PATCH/PUT - обновление вида"""
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
-        """DELETE-удаление одного проекта или списка через параметр `ids`."""
-        ids = request.query_params.get('ids')
-        if ids:
-            ids_list = [int(pk) for pk in ids.split(',')]
-            Project.objects.filter(id__in=ids_list).delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return super().destroy(request, *args, **kwargs)
+        """DELETE - удаление вида"""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class TaskViewSet(viewsets.ModelViewSet):
+class WormInstanceViewSet(viewsets.ModelViewSet):
     """
-    Представление для работы с задачами.
+    ViewSet для работы с экземплярами червей.
     
-    Поддерживает все CRUD-операции, включая массовые создание,
-    обновление и удаление. Фильтрация возможна по project_id, status, priority, tag.
+    Поддерживает все CRUD-операции.
+    Фильтрация по species, status, location.
     """
-    serializer_class = TaskSerializer
-    queryset = Task.objects.all()
-
-    def get_queryset(self):
-        """Фильтрация задач по различным параметрам."""
-        qs = super().get_queryset()
-        project_id = self.request.query_params.get('project_id')
-        status_param = self.request.query_params.get('status')
-        priority = self.request.query_params.get('priority')
-        tag = self.request.query_params.get('tag')
-        
-        if project_id:
-            qs = qs.filter(project_id=project_id)
-        if status_param:
-            qs = qs.filter(status=status_param)
-        if priority:
-            qs = qs.filter(priority=priority)
-        if tag:
-            qs = qs.filter(tags__name__icontains=tag)
-        return qs
-
-    def list(self, request, *args, **kwargs):
-        """GET-список всех задач."""
-        return super().list(request, *args, **kwargs)
-
-    def retrieve(self, request, *args, **kwargs):
-        """GET-детальный просмотр одной задачи."""
-        return super().retrieve(request, *args, **kwargs)
+    queryset = WormInstance.objects.select_related('species').all()
+    serializer_class = WormInstanceSerializer
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['species', 'status', 'location']
+    search_fields = ['nickname', 'notes', 'species__name']
+    ordering_fields = ['length', 'weight', 'age_days', 'added_date']
 
     def create(self, request, *args, **kwargs):
-        """POST-создание одной или нескольких задач."""
+        """POST - создание одного или нескольких экземпляров"""
         many = isinstance(request.data, list)
         serializer = self.get_serializer(data=request.data, many=many)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
-        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+        return Response(
+            serializer.data, 
+            status=status.HTTP_201_CREATED, 
+            headers=headers
+        )
 
     def update(self, request, *args, **kwargs):
-        """PUT-полное обновление одной задачи или списка задач."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Task.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
-        return Response(serializer.data)
-
-    def partial_update(self, request, *args, **kwargs):
-        """PATCH-частичное обновление одной задачи или списка задач."""
-        many = isinstance(request.data, list)
-        if many:
-            instances = [Task.objects.get(pk=item['id']) for item in request.data]
-            serializer = self.get_serializer(instances, data=request.data, partial=True, many=True)
-        else:
-            instance = self.get_object()
-            serializer = self.get_serializer(instance, data=request.data, partial=True)
+        """PATCH/PUT - обновление экземпляра"""
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
-        """DELETE-удаление одной задачи или списка через параметр `ids`."""
-        ids = request.query_params.get('ids')
-        if ids:
-            ids_list = [int(pk) for pk in ids.split(',')]
-            Task.objects.filter(id__in=ids_list).delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return super().destroy(request, *args, **kwargs)
+        """DELETE - удаление экземпляра"""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FeedingRecordViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet для работы с записями о кормлении.
+    
+    Поддерживает все CRUD-операции.
+    Фильтрация по worm, food_type.
+    """
+    queryset = FeedingRecord.objects.select_related('worm__species').all()
+    serializer_class = FeedingRecordSerializer
+    filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
+    filterset_fields = ['worm', 'food_type']
+    ordering_fields = ['fed_at']
+
+    def create(self, request, *args, **kwargs):
+        """POST - создание одной или нескольких записей о кормлении"""
+        many = isinstance(request.data, list)
+        serializer = self.get_serializer(data=request.data, many=many)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            serializer.data, 
+            status=status.HTTP_201_CREATED, 
+            headers=headers
+        )
+
+    def update(self, request, *args, **kwargs):
+        """PATCH/PUT - обновление записи о кормлении"""
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        """DELETE - удаление записи о кормлении"""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response(status=status.HTTP_204_NO_CONTENT)

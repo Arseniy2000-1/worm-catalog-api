@@ -2,13 +2,15 @@ asgiref==3.11.1
 attrs==26.1.0
 Django==5.2.14
 djangorestframework==3.17.1
-djangorestframework_simplejwt==5.5.1
+djangorestframework-simplejwt==5.5.1
+django-filter==24.3
 drf-extensions==0.8.0
 drf-spectacular==0.29.0
 inflection==0.5.1
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 packaging==26.2
+psycopg2-binary==2.9.9
 PyJWT==2.13.0
 PyYAML==6.0.3
 referencing==0.37.0
